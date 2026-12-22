@@ -10,6 +10,7 @@
   data/stocks.json          個股清單＋最新行情＋最新營收（含實際公布日）＋發行股數
   data/revenue_dates.json   每家公司各月份營收的「實際公布日」紀錄（每天執行時偵測到新資料即記錄當天日期）
   data/revenue_history.json 每家公司的歷月營收（從開始執行起逐月累積）
+  data/index.json           加權指數每日收盤
   data/prices/{代號}.json    日K資料 [[yyyymmdd, 開, 高, 低, 收, 成交張數], ...]
   data/prices/_meta.json     已抓取的交易日清單
 
@@ -196,6 +197,16 @@ def three_month_high(h: dict, ym: str):
     return 1
 
 
+def revenue_high(h: dict, ym: str, window: int = 60):
+    """最新單月營收是否高於收錄期間（最多近 5 年）所有月份。至少要有 12 個月可比，否則回傳 None。"""
+    y, m = map(int, ym.split("-"))
+    first = (y * 12 + m - 1) - (window - 1)
+    prev = [v for k, v in h.items() if v is not None and k < ym and int(k[:4]) * 12 + int(k[5:]) - 1 >= first]
+    if h.get(ym) is None or len(prev) < 12:
+        return None
+    return int(h[ym] > max(prev))
+
+
 def tick(p: float) -> float:
     return 0.01 if p < 10 else 0.05 if p < 50 else 0.1 if p < 100 else 0.5 if p < 500 else 1 if p < 1000 else 5
 
@@ -355,6 +366,41 @@ def update_prices(companies: dict, backfill_days: int):
     return meta
 
 
+# ---------------------------------------------------------------- 大盤
+def ma_dist(closes: list) -> list | None:
+    """收盤價離 5、10、20 日均線的距離（%）。"""
+    if len(closes) < 20:
+        return None
+    return [round((closes[-1] / (sum(closes[-n:]) / n) - 1) * 100, 2) for n in (5, 10, 20)]
+
+
+def update_index() -> dict:
+    """加權指數每日收盤，存成 data/index.json：{yyyymmdd: 收盤}。抓不到不影響其他資料。"""
+    path = DATA / "index.json"
+    idx = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    first = now_tw().date().replace(day=1)
+    months = [first]
+    if len([k for k in idx if k < f"{first:%Y%m%d}"]) < 25:  # 不夠算 20 日均線就往前補
+        for _ in range(3):
+            first = (first - dt.timedelta(days=1)).replace(day=1)
+            months.append(first)
+    for m in months:
+        try:
+            j = get_json(f"https://www.twse.com.tw/exchangeReport/FMTQIK?response=json&date={m:%Y%m%d}", retries=3)
+            f = j.get("fields") or []
+            for row in j.get("data") or []:
+                y, mo, d = row[0].strip().split("/")
+                v = num(row[f.index("發行量加權股價指數")])
+                if v:
+                    idx[f"{int(y) + 1911}{mo}{d}"] = v
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! 加權指數 {m:%Y-%m} 取得失敗：{e}")
+        time.sleep(3)
+    idx = dict(sorted(idx.items())[-MAX_ROWS:])
+    path.write_text(json.dumps(idx, separators=(",", ":")), "utf-8")
+    return idx
+
+
 # ---------------------------------------------------------------- 主程式
 def build_stocks(companies, revenue, rev_dates, rev_hist, eps, last_date):
     out = []
@@ -383,6 +429,7 @@ def build_stocks(companies, revenue, rev_dates, rev_hist, eps, last_date):
                     "lu": int(c0 >= limit_up(cl[-2]) - 1e-6),                                 # 收盤漲停
                     "a3": int(all(c0 > sum(cl[-n:]) / n for n in (5, 10, 20))),               # 站上 5/10/20 日均線
                     "h20": int(c0 > max(cl[-20:-1])),                                          # 收盤創近 20 日新高
+                    "dv": ma_dist(cl),                                                         # 離 5/10/20 日均線的距離（%）
                 }
         r = revenue.get(c)
         if r:
@@ -391,6 +438,9 @@ def build_stocks(companies, revenue, rev_dates, rev_hist, eps, last_date):
             r3 = three_month_high(rev_hist.get(c, {}), r["ym"])
             if r3 is not None:
                 co["rev"]["h3"] = r3
+            hi = revenue_high(rev_hist.get(c, {}), r["ym"])
+            if hi is not None:
+                co["rev"]["hi"] = hi
         if c in eps:
             co["eps"] = eps[c]
         if not co.get("sh"):
@@ -419,7 +469,11 @@ def main():
 
     last_date = meta["dates"][-1] if meta.get("dates") else None
     stocks = build_stocks(companies, revenue, rev_dates, rev_hist, eps, last_date)
+    idx = update_index()
+    days = sorted(idx)
+    index = {"d": days[-1], "p": idx[days[-1]], "dv": ma_dist([idx[k] for k in days])} if days else None
     payload = {
+        "index": index,
         "updated": now_tw().strftime("%Y-%m-%d %H:%M"),
         "lastTradeDate": meta["dates"][-1] if meta.get("dates") else None,
         "stocks": stocks,
