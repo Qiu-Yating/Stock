@@ -7,4 +7,4 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -W ignore scripts/probe.py
+      - run: US_RETRY_WAIT=20 python3 scripts/fetch_us.py; echo BEGIN; cat data/us.json; echo; echo END
