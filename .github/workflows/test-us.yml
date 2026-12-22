@@ -1,20 +1,19 @@
-name: 測試資料產生
+name: 存回測試資料
 on: { push: { branches: [test-us-fetch] } }
-permissions: { contents: read }
+permissions: { contents: write, actions: read }
 jobs:
   t:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python3 scripts/backfill_revenue.py 60 && python3 scripts/fetch_data.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: data
-          path: |
-            data/stocks.json
-            data/index.json
-            data/revenue_history.json
-            data/revenue_dates.json
+          path: data
+          run-id: 51067287551
+          github-token: ${{ github.token }}
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data && git commit -m "測試資料" && git push
