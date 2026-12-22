@@ -1,19 +1,10 @@
-name: 存回測試資料
+name: 查詢產業鏈
 on: { push: { branches: [test-us-fetch] } }
-permissions: { contents: write, actions: read }
+permissions: { contents: read }
 jobs:
   t:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: data
-          path: data
-          run-id: 51067287551
-          github-token: ${{ github.token }}
-      - run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data && git commit -m "測試資料" && git push
+      - run: python3 scripts/probe.py
