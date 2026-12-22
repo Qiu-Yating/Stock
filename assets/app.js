@@ -163,8 +163,8 @@
         <div class="muted">${m ? `${fxName(m.b)}的最低點` : "近 20 日沒有比現價更低的低點"}<br>依 ${fxName(last)}收盤 ${n0(L.c)} 計算${last[1] === "D" ? "，下一盤夜盤收完會再更新" : ""}</div></div>
       ${age > 4 ? `<b class="us-warn">台指期資料可能過期</b>` : ""}
       <details><summary>上下關卡與過去紀錄</summary>
-        <div class="fx-t">上方（跌破過的低點，反彈時可能是壓力）</div><ul>${[...L.up].reverse().map(v => row(v, "up")).join("") || '<li class="muted">近 20 日沒有</li>'}</ul>
-        <div class="fx-t">下方（還沒跌破的低點，可能是支撐）</div><ul>${L.down.map(v => row(v, "down")).join("") || '<li class="muted">近 20 日沒有</li>'}</ul>
+        <div class="fx-t">上方（已經跌破的低點，反彈時可能是壓力）</div><ul>${[...L.up].reverse().map(v => row(v, "up")).join("") || '<li class="muted">近 20 日沒有</li>'}</ul>
+        <div class="fx-t">下方（之前的低點，可能是支撐）</div><ul>${L.down.map(v => row(v, "down")).join("") || '<li class="muted">近 20 日沒有</li>'}</ul>
         <div class="fx-t">過去 ${H.length} 個日盤：開盤後跌到 ${hit.length} 次，其中收盤站回 ${ok.length} 次${hit.length ? `（${Math.round(ok.length / hit.length * 100)}%）` : ""}</div>
         <p class="muted">另有 ${gap} 天開盤就低於觀察點，不列入。</p>
         <ul>${hit.slice(0, 8).map(h => `<li><b>${n0(h.p)}</b><span>${fxName(h.b)}　最低 ${n0(h.low)}、收 ${n0(h.close)}</span><span class="${h.ok ? "up" : "down"}">${h.ok ? "站回" : "沒站回"}</span></li>`).join("")}</ul>
