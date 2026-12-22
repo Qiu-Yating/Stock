@@ -58,17 +58,17 @@ def from_csv(best, a, b):
             put(best, p[0].replace("/", ""), "N" if p[17] == "盤後" else "D", p[2], *map(num, p[3:7]), num(p[9]))
 
 
-def from_report(best, d, ses):
-    """每日行情頁，補歷史下載還沒收錄的最新一盤（例如清晨剛收的夜盤）。"""
+def from_report(best, d, ses, month):
+    """每日行情頁，補歷史下載還沒收錄的最新一盤（例如清晨剛收的夜盤）。沿用目前的近月 month。"""
     t = post("futDailyMarketReport", {"queryType": "2", "marketCode": "1" if ses == "N" else "0", "MarketCode": "1" if ses == "N" else "0",
                                       "commodity_id": "TX", "queryDate": f"{d:%Y/%m/%d}"}).decode("utf-8", "ignore")
     if f"{d:%Y/%m/%d}" not in t:
         return
     for row in re.findall(r"<tr[^>]*>(.*?)</tr>", t, re.S):
         p = [re.sub(r"<[^>]+>|\s", "", x) for x in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
-        if len(p) > 9 and p[0] == "TX":
-            v = [num(x) for x in p]
-            put(best, f"{d:%Y%m%d}", ses, p[1], *v[2:6], v[8])
+        if len(p) > 6 and p[0] == "TX" and p[1] == month:
+            put(best, f"{d:%Y%m%d}", ses, month, *map(num, p[2:6]), 1)
+            return
 
 
 def main():
@@ -87,9 +87,10 @@ def main():
         d = now.date()
         while d.weekday() >= 5:
             d += dt.timedelta(days=1)
+        month = max([(k[0], k[1] == "D", v[2]) for k, v in bars.items()] + [(k[0], k[1] == "D", v[0][2]) for k, v in best.items()])[2]
         for ses in ("N", "D"):
             if (f"{d:%Y%m%d}", ses) not in best:
-                from_report(best, d, ses)
+                from_report(best, d, ses, month)
                 time.sleep(2)
     except Exception as e:  # noqa: BLE001
         log(f"  ! 台指期取得失敗，保留舊資料：{e}")
