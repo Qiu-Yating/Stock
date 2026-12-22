@@ -233,11 +233,11 @@
   const tickOf = p => p < 10 ? 0.01 : p < 50 ? 0.05 : p < 100 ? 0.1 : p < 500 ? 0.5 : p < 1000 ? 1 : 5;
   const roundTick = p => { const t = tickOf(p); return +(Math.round(+(p / t).toFixed(6)) * t).toFixed(2); };
   const limitUpOf = prev => { const lim = prev * 1.1, t = tickOf(lim); return +(Math.floor(lim / t + 1e-9) * t).toFixed(2); };
-  // 多因子價位：參數以 2026/12/22 的 2TON 畫面（鴻海、聯發科、聯亞、南亞科）校準
+  // 多因子價位：參數以 2026/12/22 的 2TON 畫面（鴻海、聯發科、聯亞、南亞科、台積電）校準
   const LV = {
     minBars: 20, atrN: 20, look: 120,           // 缺口、爆量 K、波段高低點往回看的交易日數
     tolK: 0.6, tolMin: 1, tolMax: 3,            // 波動容差（%）＝ 0.6 × ATR%，夾在 1～3%；價格帶寬度為其一半
-    supScore: 4, upScore: 2, minUpDist: 0.8,    // 接手區／上方結構的最低因子分數；突破觀察至少離現價 0.8%
+    supScore: 4, upScore: 2, minUpDist: 0.6,    // 接手區／上方結構的最低因子分數；突破觀察至少離現價 0.6%
     brkPct: 10, maxPct: 20,
   };
 
@@ -255,15 +255,15 @@
   function levelFactors(rows) {
     const n = rows.length, out = [];
     const add = (p, f, w = 2) => { if (p > 0) out.push({ p: roundTick(p), f, w }); };
-    for (const m of [5, 10, 13, 20, 60]) if (n >= m) add(rows.slice(-m).reduce((s, r) => s + r[4], 0) / m, `MA${m}`, 1.5);
+    for (const m of [5, 10, 13, 20, 60]) if (n >= m) add(rows.slice(-m).reduce((s, r) => s + r[4], 0) / m, `MA${m}`, 1);
     const from = Math.max(1, n - LV.look);
     for (let i = from; i < n; i++) {
       const [, , h, l, c, v] = rows[i], ph = rows[i - 1][2], pl = rows[i - 1][3];
-      if (l > ph * 1.003) { add(ph, "缺口下緣"); add(l, "缺口上緣"); }
-      if (h < pl * 0.997) { add(h, "缺口下緣"); add(pl, "缺口上緣"); }
+      if (l > ph * 1.003) { add(ph, "缺口下緣", 1.5); add(l, "缺口上緣", 1.5); }
+      if (h < pl * 0.997) { add(h, "缺口下緣", 1.5); add(pl, "缺口上緣", 1.5); }
       if (i >= 20) {
         const av = rows.slice(i - 20, i).reduce((s, r) => s + r[5], 0) / 20;
-        if (av && v > 2 * av) { add(l, "爆量 K 低點", 1.5); add(c, "爆量 K 收盤", 1.5); add(h, "爆量 K 高點", 1.5); }
+        if (av && v > 1.5 * av) { add(l, "爆量 K 低點", 1); add(c, "爆量 K 收盤", 1); add(h, "爆量 K 高點", 1); }
       }
       if (i >= from + 2 && i < n - 2) {
         const w = rows.slice(i - 2, i + 3);
@@ -273,13 +273,13 @@
     }
     const w = rows.slice(-60), cl = w.map(r => r[4]);
     add(Math.min(...cl), "近 60 日低點"); add(Math.max(...cl), "近 60 日高點");
-    // 成交量密集區：近 60 日股價切成 24 格，每日成交量平均分到當日高低區間
-    const lo = Math.min(...w.map(r => r[3])), step = (Math.max(...w.map(r => r[2])) - lo) / 24;
+    // 成交量密集區：近 60 日高低區間切成 25 格，每日成交量計入收盤價所在的格子
+    const lo = Math.min(...w.map(r => r[3])), step = (Math.max(...w.map(r => r[2])) - lo) / 25;
     if (step > 0) {
-      const bin = Array(24).fill(0), at = p => Math.min(23, Math.floor((p - lo) / step));
-      for (const r of w) { const a = at(r[3]), z = at(r[2]); for (let q = a; q <= z; q++) bin[q] += r[5] / (z - a + 1); }
+      const bin = Array(25).fill(0);
+      for (const r of w) bin[Math.min(24, Math.floor((r[4] - lo) / step))] += r[5];
       const q = bin.indexOf(Math.max(...bin));
-      add(lo + q * step, "成交量密集區下緣"); add(lo + (q + 1) * step, "成交量密集區上緣");
+      add(lo + q * step, "成交量密集區下緣"); add(lo + (q + 0.5) * step, "成交量密集區"); add(lo + (q + 1) * step, "成交量密集區上緣");
     }
     return out;
   }
