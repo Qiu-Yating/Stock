@@ -100,8 +100,9 @@ def main():
 
     path = DATA / "us.json"
     old = json.loads(path.read_text("utf-8")) if path.exists() else {}
-    quotes = dict(old.get("quotes", {}))
     syms = [i["s"] for i in cfg["indices"]] + [u["s"] for g in cfg["groups"] for u in g["us"]]
+    keep = {*syms, *(i["alt"]["s"] for i in cfg["indices"] if i.get("alt"))}  # 對照表移除的股票不留舊資料
+    quotes = {s: q for s, q in old.get("quotes", {}).items() if s in keep}
     todo = list(dict.fromkeys(syms))
     for wait in [0, *RETRY_WAIT]:
         if wait:
