@@ -126,7 +126,21 @@
   }
 
   // ---------------------------------------------------------------- 今日觀察
-  let watchArgs = null;
+  let watchArgs = null, watchRun = 0;
+  const touchCache = new Map(); // 股票 → 回測接手區結果（null＝沒有、undefined＝還沒算、false＝抓不到股價）
+  async function loadTouches(codes, run) {
+    const todo = codes.filter(c => !touchCache.has(c));
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let c; (c = todo.pop());) {
+        try {
+          const r = await fetch(`data/prices/${c}.json`, { cache: "no-cache" });
+          if (!r.ok) throw 0;
+          touchCache.set(c, supportTouch(await r.json()));
+        } catch { touchCache.set(c, false); }
+      }
+    }));
+    if (run === watchRun) renderWatch(...watchArgs);
+  }
   function renderWatch(map, us, st) {
     watchArgs = [map, us, st];
     const minTv = +$("#w-tv").value;
@@ -154,12 +168,18 @@
 
     const list = c.map(x => {
       const g = best.get(x.c), up = g && g.avg > 0;
-      return { x, g, up, score: (x.f.lu === 1) + !!up };
-    }).sort((p, r) => r.score - p.score || (r.g?.avg ?? -99) - (p.g?.avg ?? -99) || (r.x.pct ?? 0) - (p.x.pct ?? 0));
-    $("#w-list").innerHTML = (list.map(({ x, g, up }) => `<div class="w-item" data-c="${x.c}">
+      const touch = touchCache.get(x.c);
+      return { x, g, up, touch, score: (x.f.lu === 1) + !!up };
+    }).sort((p, r) => !!r.touch - !!p.touch || r.score - p.score || (r.g?.avg ?? -99) - (p.g?.avg ?? -99) || (r.x.pct ?? 0) - (p.x.pct ?? 0));
+    const run = ++watchRun, pending = list.some(v => v.touch === undefined), failed = list.filter(v => v.touch === false).length;
+    if (pending) loadTouches(list.map(v => v.x.c), run);
+    const nTouch = list.filter(v => v.touch).length;
+    const head = !list.length ? "" : `<p class="muted">${pending ? "正在比對接手區，完成後會重新排序…"
+      : `${nTouch} 檔回測接手區並守住，排在最前面${failed ? `；另有 ${failed} 檔抓不到股價，未比對` : ""}`}</p>`;
+    $("#w-list").innerHTML = head + (list.map(({ x, g, up, touch }) => `<div class="w-item" data-c="${x.c}">
         <div class="w-top"><span class="w-name">${esc(x.n)} <span class="muted">${x.c}</span></span>
           <span class="w-price ${cls(x.pct)}">${fmt(x.p)}　${pctText(x.pct)}</span></div>
-        <div class="w-tags">${x.f.lu === 1 ? '<span class="w-tag hot">漲停</span>' : ""}${g
+        <div class="w-tags">${touch ? `<span class="w-tag sup">回測${touch.k ? "第二" : "第一"}接手區 ${touch.lo === touch.hi ? fmt(touch.hi) : `${fmt(touch.lo)}～${fmt(touch.hi)}`}</span>` : ""}${x.f.lu === 1 ? '<span class="w-tag hot">漲停</span>' : ""}${g
           ? `<span class="w-tag ${up ? "hot" : ""}">${esc(g.n)} 美股 ${pctText(g.avg)}</span>` : `<span class="w-tag">${esc(x.ind)}</span>`}</div>
         <div class="muted">離 5／10／20 日線 ${x.f.dv.map(pctText).join("／")}</div>
         <div class="muted">日均成交 ${fmt(x.f.tv, x.f.tv < 10 ? 1 : 0)} 億</div>
@@ -439,6 +459,16 @@
     }
     const lu = cands.some(v => v.p > close) ? null : limitUpOf(close); // 創新高、上方沒有歷史結構
     return { status: "ok", close, tol, sup, brk, ext, lu };
+  }
+
+  // 回測接手區：用前一日收盤算出的接手區，看最新一日是否跌進去且收盤守住（收在價格帶內，或站回上緣 1% 以內）。
+  // 不用當天算的接手區，因為它定義上就是現價下方最近的價位，幾乎每檔都會「很近」。
+  function supportTouch(rows) {
+    if (rows.length <= LV.minBars) return null;
+    const L = computeLevels(rows.slice(0, -1)), [, , , low, close] = rows[rows.length - 1];
+    if (L.status !== "ok") return null;
+    const k = L.sup.findIndex(b => low <= b.hi && close >= b.lo && close <= b.hi * 1.01);
+    return k < 0 ? null : { k, lo: L.sup[k].lo, hi: L.sup[k].hi };
   }
 
   const LV_GROUPS = [

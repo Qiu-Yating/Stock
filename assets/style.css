@@ -83,6 +83,7 @@ tbody tr:hover { background: var(--bg); }
 .w-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0; }
 .w-tag { font-size: 12px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
 .w-tag.hot { color: var(--up); border-color: var(--up); }
+.w-tag.sup { color: #fff; background: #0f766e; border-color: #0f766e; }
 .w-none { text-align: center; padding: 24px 0; }
 
 /* 族群總覽 */
