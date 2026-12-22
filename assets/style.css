@@ -114,42 +114,6 @@ tbody tr:hover { background: var(--bg); }
 .ok { color: var(--up); font-weight: 700; }
 .no { color: var(--muted); }
 
-/* 產業排行榜 */
-.rank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.rank-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.rank-card h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; }
-.rank-card ol { list-style: none; margin: 0; padding: 0; }
-.rank-card li { display: flex; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px dashed var(--line); cursor: pointer; font-size: 13px; }
-.rank-card li:last-child { border-bottom: none; }
-.rank-card li:hover { background: var(--bg); }
-.rk-no { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: var(--bg); color: var(--muted); flex: none; }
-.rk-1 { background: #f5c542; color: #4a3500; }
-.rk-2 { background: #c9ced6; color: #2b3038; }
-.rk-3 { background: #d99a5b; color: #3d2208; }
-.rk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rk-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* 行事曆 */
-.cal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.cal-head h2 { margin: 0; font-size: 18px; min-width: 120px; text-align: center; }
-.legend { margin-left: auto; color: var(--muted); font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
-.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 6px; }
-.dot.actual { background: var(--actual); } .dot.est { background: var(--est); } .dot.due { background: var(--due); }
-.cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.cal-dow div { text-align: center; color: var(--muted); font-size: 12px; padding: 4px 0; }
-.cell { min-height: 92px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; cursor: pointer; overflow: hidden; background: var(--card); }
-.cell.other { opacity: .4; }
-.cell.today { background: var(--today); }
-.cell.sel { outline: 2px solid var(--accent); }
-.cell .dn { font-weight: 600; font-size: 13px; }
-.cell .cnt { font-size: 12px; display: flex; align-items: center; gap: 3px; }
-.cell .names { font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
-.cal-day { border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 640px; overflow: auto; }
-.cal-day h3 { margin: 0 0 8px; font-size: 15px; }
-.cal-day ul { list-style: none; padding: 0; margin: 0 0 10px; }
-.cal-day li { padding: 5px 4px; border-bottom: 1px dashed var(--line); cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
-.cal-day li:hover { background: var(--bg); }
 .note { color: var(--muted); font-size: 12px; margin: 12px 0 0; line-height: 1.6; }
 
 /* 技術圖 */
@@ -172,9 +136,6 @@ tbody tr:hover { background: var(--bg); }
 .chart { height: 480px; width: 100%; }
 
 @media (max-width: 860px) {
-  .cal-layout { grid-template-columns: 1fr; }
-  .cell { min-height: 64px; }
-  .cell .names { display: none; }
   .chart { height: 360px; }
   .topbar, main, .tabs { padding-left: 12px; padding-right: 12px; }
   .soon { margin-left: 12px; margin-right: 12px; }

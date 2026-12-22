@@ -27,7 +27,6 @@
     eventsByDate: new Map(),
     sortKey: "c", sortAsc: true, page: 0,
     favs: new Set(store.get("favs", [])),
-    calMonth: null, calSel: null,
     maOn: store.get("maOn", Object.fromEntries(MA_DEFS.map(m => [m.n, true]))),
     range: store.get("range", 130),
   };
@@ -70,16 +69,10 @@
     const alCount = { 1: 0, "-1": 0, 0: 0 };
     st.stocks.forEach(s => { if (s.al != null) alCount[s.al]++; });
     $$(".al-select option").forEach(o => { if (o.value !== "") o.textContent = `${AL_TEXT[o.value]}（${alCount[o.value]} 檔）`; });
-    $("#rk-ind").insertAdjacentHTML("beforeend", inds.map(i => `<option>${esc(i)}</option>`).join(""));
     renderSoon();
     renderTable();
-    renderRank();
     renderScreenConds();
     renderScreen();
-    const t = todayStr();
-    state.calMonth = t.slice(0, 7);
-    state.calSel = t;
-    renderCalendar();
     if (location.hash.length > 1) openStock(decodeURIComponent(location.hash.slice(1)));
   }
 
@@ -105,10 +98,9 @@
     const first = state.eventsByDate.get(recent[0]);
     let html = `<div><b>最近公布營收：</b>` + recent.map(d =>
       `<span class="muted" style="font-size:13px;margin-left:6px">${mdLabel(d)} ${state.eventsByDate.get(d).length} 家</span>`).join("") + `</div>`;
-    html += `<div>${chips(first, 40)} <a href="#" id="soon-more" class="muted">查看行事曆 ›</a></div>`;
+    html += `<div>${chips(first, 40)}</div>`;
     $("#soon").innerHTML = html;
     $$("#soon .chip").forEach(c => c.onclick = () => openStock(c.dataset.c));
-    $("#soon-more").onclick = e => { e.preventDefault(); state.calSel = recent[0]; state.calMonth = recent[0].slice(0, 7); switchTab("calendar"); renderCalendar(); };
   }
   function chips(list, max = 30) {
     const sorted = [...list].sort((a, b) => (state.favs.has(b.s.c) - state.favs.has(a.s.c)) || (b.s.v || 0) - (a.s.v || 0));
@@ -178,95 +170,8 @@
   function toggleFav(c) {
     state.favs.has(c) ? state.favs.delete(c) : state.favs.add(c);
     store.set("favs", [...state.favs]);
-    renderTable(); renderSoon(); renderCalendar();
+    renderTable(); renderSoon();
     if (current?.s.c === c) $("#fav-btn").textContent = state.favs.has(c) ? "★" : "☆";
-  }
-
-  // ---------------------------------------------------------------- 行事曆
-  function renderCalendar() {
-    const [y, m] = state.calMonth.split("-").map(Number);
-    $("#cal-title").textContent = `${y} 年 ${m} 月`;
-    const first = new Date(y, m - 1, 1);
-    const start = new Date(first); start.setDate(1 - first.getDay());
-    const t = todayStr();
-    const favOnly = $("#cal-fav").checked;
-    let html = "";
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(start); d.setDate(start.getDate() + i);
-      const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      if (i >= 35 && d.getMonth() !== m - 1) break;
-      const list = (state.eventsByDate.get(ds) || []).filter(e => !favOnly || state.favs.has(e.s.c));
-      const top = [...list].sort((a, b) => (state.favs.has(b.s.c) - state.favs.has(a.s.c)) || (b.s.v || 0) - (a.s.v || 0)).slice(0, 3);
-      html += `<div class="cell ${d.getMonth() !== m - 1 ? "other" : ""} ${ds === t ? "today" : ""} ${ds === state.calSel ? "sel" : ""}" data-d="${ds}">
-        <div class="dn">${d.getDate()}</div>
-        ${list.length ? `<div class="cnt"><i class="dot actual"></i>${list.length} 家</div>` : ""}
-        ${top.length ? `<div class="names">${top.map(e => esc(e.s.n)).join("、")}${list.length > 3 ? "…" : ""}</div>` : ""}
-      </div>`;
-    }
-    $("#cal-grid").innerHTML = html;
-    $$("#cal-grid .cell").forEach(el => el.onclick = () => { state.calSel = el.dataset.d; renderCalendar(); });
-    renderDay();
-  }
-  function renderDay() {
-    const ds = state.calSel;
-    const favOnly = $("#cal-fav").checked;
-    const list = (state.eventsByDate.get(ds) || []).filter(e => !favOnly || state.favs.has(e.s.c));
-    let html = `<h3>${ds ? mdLabel(ds) : ""} 營收公布</h3>`;
-    if (!list.length) html += `<p class="muted">這天沒有營收公布紀錄</p>`;
-    {
-      const l = [...list].sort((a, b) => (state.favs.has(b.s.c) - state.favs.has(a.s.c)) || a.s.c.localeCompare(b.s.c));
-      if (l.length) html += `<div class="muted">已公布（${l.length}）</div><ul>` + l.map(e => {
-        const r = e.s.rev && e.s.rev.ym === e.ym ? e.s.rev : null;
-        return `<li data-c="${e.s.c}"><span>${state.favs.has(e.s.c) ? "★" : ""}${e.s.c} ${esc(e.s.n)}</span>
-          <span class="muted">${ymLabel(e.ym)}${r?.yoy != null ? ` <span class="${cls(r.yoy)}">YoY ${sign(r.yoy)}${fmt(r.yoy, 1)}%</span>` : ""}</span></li>`;
-      }).join("") + `</ul>`;
-    }
-    $("#cal-day").innerHTML = html;
-    $$("#cal-day li").forEach(li => li.onclick = () => openStock(li.dataset.c));
-  }
-  function shiftMonth(n) {
-    let [y, m] = state.calMonth.split("-").map(Number);
-    m += n; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
-    state.calMonth = `${y}-${String(m).padStart(2, "0")}`;
-    renderCalendar();
-  }
-
-  // ---------------------------------------------------------------- 產業排行榜
-  const RANK_METRICS = {
-    cap: { label: "市值", val: mcap, show: v => fmt(v, 0) + " 億" },
-    rev: { label: "月營收", val: s => s.rev?.rev != null ? s.rev.rev / 1e5 : null, show: v => fmt(v, 2) + " 億" },
-    yoy: { label: "月營收年增率", val: s => s.rev?.yoy, show: v => sign(v) + fmt(v, 1) + "%", color: true },
-    cumYoy: { label: "累計營收年增率", val: s => s.rev?.cumYoy, show: v => sign(v) + fmt(v, 1) + "%", color: true },
-    pct: { label: "漲跌幅", val: s => s.pct, show: v => sign(v) + fmt(v, 2) + "%", color: true },
-    v: { label: "成交量", val: s => s.v, show: v => fmt(v, 0) + " 張" },
-  };
-  function renderRank() {
-    const key = $("#rk-metric").value, M = RANK_METRICS[key];
-    const mk = $("#rk-market").value, only = $("#rk-ind").value, asc = $("#rk-order").value === "asc";
-    const groups = new Map();
-    for (const s of state.stocks) {
-      if (mk && s.m !== mk) continue;
-      if (only && s.ind !== only) continue;
-      if (!alMatch(s, $("#rk-al").value)) continue;
-      if (!groups.has(s.ind)) groups.set(s.ind, { all: 0, cap: 0, list: [] });
-      const g = groups.get(s.ind);
-      g.all++; g.cap += mcap(s) || 0;
-      const v = M.val(s);
-      if (v != null && !isNaN(v)) g.list.push([s, v]);
-    }
-    const inds = [...groups.entries()].sort((a, b) => b[1].cap - a[1].cap);
-    $("#rank-grid").innerHTML = inds.map(([ind, g]) => {
-      const top = g.list.sort((a, b) => asc ? a[1] - b[1] : b[1] - a[1]).slice(0, 10);
-      return `<div class="rank-card">
-        <h3>${esc(ind)} <span class="muted">${g.all} 檔</span></h3>
-        <ol>${top.map(([s, v], i) => `<li data-c="${s.c}">
-          <span class="rk-no rk-${i + 1}">${i + 1}</span>
-          <span class="rk-name">${state.favs.has(s.c) ? "★" : ""}${s.c} ${esc(s.n)}</span>
-          <span class="rk-val ${M.color ? cls(v) : ""}">${M.show(v)}</span>
-        </li>`).join("") || `<li class="muted">無資料</li>`}</ol>
-      </div>`;
-    }).join("") || `<p class="muted">沒有符合條件的產業</p>`;
-    $("#rk-count").textContent = `共 ${inds.length} 個產業`;
   }
 
   // ---------------------------------------------------------------- 價位結構（常見接手區／突破觀察／近端擴展）
@@ -626,8 +531,6 @@
   function switchTab(t) {
     $$(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
     $("#tab-list").hidden = t !== "list";
-    $("#tab-calendar").hidden = t !== "calendar";
-    $("#tab-rank").hidden = t !== "rank";
     $("#tab-screen").hidden = t !== "screen";
   }
 
@@ -667,14 +570,6 @@
     $("#prev").onclick = () => { state.page--; renderTable(); window.scrollTo({ top: 0 }); };
     $("#next").onclick = () => { state.page++; renderTable(); window.scrollTo({ top: 0 }); };
 
-    $("#cal-prev").onclick = () => shiftMonth(-1);
-    $("#cal-next").onclick = () => shiftMonth(1);
-    $("#cal-today").onclick = () => { state.calSel = todayStr(); state.calMonth = state.calSel.slice(0, 7); renderCalendar(); };
-    $("#cal-fav").onchange = renderCalendar;
-    ["#rk-metric", "#rk-market", "#rk-ind", "#rk-order", "#rk-al"].forEach(id => $(id).onchange = () => {
-      if (id === "#rk-metric") store.set("rkMetric", $(id).value);
-      renderRank();
-    });
     $("#screen-conds").addEventListener("click", e => {
       const b = e.target.closest(".seg button");
       if (b) setScMode({ ...scState.mode, [b.parentElement.dataset.id]: b.dataset.v });
@@ -688,10 +583,6 @@
       const tr = e.target.closest("tr[data-c]");
       if (tr) openStock(tr.dataset.c);
     });
-    $("#rank-grid").addEventListener("click", e => {
-      const li = e.target.closest("li[data-c]");
-      if (li) openStock(li.dataset.c);
-    });
 
     $("#close").onclick = closeModal;
     $("#modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
@@ -699,7 +590,6 @@
     $("#fav-btn").onclick = () => current && toggleFav(current.s.c);
     $$(".ranges button").forEach(b => b.onclick = () => { state.range = +b.dataset.range; store.set("range", state.range); applyRange(); });
     renderMaToggles();
-    $("#rk-metric").value = store.get("rkMetric", "cap");
   }
 
   bind();

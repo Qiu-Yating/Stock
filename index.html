@@ -23,8 +23,6 @@
   <nav class="tabs">
     <button class="tab active" data-tab="list">股票列表</button>
     <button class="tab" data-tab="screen">條件選股</button>
-    <button class="tab" data-tab="rank">產業排行榜</button>
-    <button class="tab" data-tab="calendar">營收行事曆</button>
   </nav>
 
   <main>
@@ -95,52 +93,6 @@
         ✓ 符合　✗ 不符合　? 無法判定（資料不足時不算符合，也不會當成不符合而排除，除非該條件設為必要）。<br>
         「月營收連續三個月創高」需要至少 4 個月的營收紀錄；官方開放資料只提供最新一期與上月營收，本站從 2026 年 11 月起逐月累積，資料足夠前會顯示「?」。<br>
         「漲停」以前一日收盤價 ×1.1 並依升降單位計算；EPS 為最新已公布季度的累計基本每股盈餘。
-      </p>
-    </section>
-
-    <!-- 產業排行榜 -->
-    <section id="tab-rank" class="panel" hidden>
-      <div class="filters">
-        <label>排名依據
-          <select id="rk-metric">
-            <option value="cap">市值</option>
-            <option value="rev">月營收</option>
-            <option value="yoy">月營收年增率</option>
-            <option value="cumYoy">累計營收年增率</option>
-            <option value="pct">漲跌幅</option>
-            <option value="v">成交量</option>
-          </select>
-        </label>
-        <select id="rk-order"><option value="desc">由高到低</option><option value="asc">由低到高</option></select>
-        <select id="rk-market"><option value="">全部市場</option><option>上市</option><option>上櫃</option></select>
-        <select id="rk-ind"><option value="">全部產業</option></select>
-        <select id="rk-al" class="al-select"><option value="">全部均線排列</option><option value="1">多頭排列</option><option value="-1">空頭排列</option><option value="0">均線糾結</option></select>
-        <span id="rk-count" class="muted"></span>
-      </div>
-      <div id="rank-grid" class="rank-grid"></div>
-      <p class="note">每個產業列出前 10 名，產業依總市值由大到小排列；點公司可看技術圖。</p>
-    </section>
-
-    <!-- 營收行事曆 -->
-    <section id="tab-calendar" class="panel" hidden>
-      <div class="cal-head">
-        <button id="cal-prev" aria-label="上個月">‹</button>
-        <h2 id="cal-title"></h2>
-        <button id="cal-next" aria-label="下個月">›</button>
-        <button id="cal-today" class="ghost">今天</button>
-        <label class="chk"><input type="checkbox" id="cal-fav"> 只看自選</label>
-        <span class="legend"><i class="dot actual"></i>已公布營收的公司數</span>
-      </div>
-      <div class="cal-layout">
-        <div>
-          <div class="cal-grid cal-dow"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
-          <div id="cal-grid" class="cal-grid"></div>
-        </div>
-        <aside id="cal-day" class="cal-day"></aside>
-      </div>
-      <p class="note">
-        依規定上市櫃公司須於每月 10 日前公布上月營收。
-        公布日為每日自動更新時偵測到該公司新月份營收的日期（從 2026 年 12 月起開始記錄）。
       </p>
     </section>
   </main>
