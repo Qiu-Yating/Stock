@@ -7,4 +7,4 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/probe.py
+      - run: python3 scripts/fetch_chains.py 2>&1 | sed "s/^/Q /"; python3 -c "import json;[print(\"Q J\",json.dumps(x,ensure_ascii=False)) for x in json.load(open(\"data/chains.json\"))]"
