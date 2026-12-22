@@ -23,6 +23,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="watch">今日觀察</button>
     <button class="tab" data-tab="us">美股連動</button>
+    <button class="tab" data-tab="group">族群總覽</button>
     <button class="tab" data-tab="list">股票列表</button>
     <button class="tab" data-tab="screen">條件選股</button>
   </nav>
@@ -50,6 +51,17 @@
       <p class="note">
         族群漲跌＝該族群美股漲跌幅的簡單平均，只計入最新交易日的資料。台股名單為人工整理的觀察名單，美股上漲不代表對應台股會跟漲，不是買賣建議。<br>
         「站上三線」指收盤價高於 5、10、20 日均線。
+      </p>
+    </section>
+
+    <!-- 族群總覽 -->
+    <section id="tab-group" class="panel" hidden>
+      <input id="g-q" class="g-q" type="search" placeholder="搜尋族群或股票，例如 網路通訊、瑞昱" autocomplete="off">
+      <div id="g-info" class="muted"></div>
+      <div id="g-list"></div>
+      <p class="note">
+        「題材」為人工整理、可對應美股的族群；「產業鏈」取自櫃買中心產業價值鏈資訊平台，一檔股票可以屬於好幾個；平台沒有收錄的股票依官方產業別列在最後。<br>
+        漲跌幅為族群內個股最近一日漲跌幅的簡單平均。
       </p>
     </section>
 

@@ -85,6 +85,14 @@ tbody tr:hover { background: var(--bg); }
 .w-tag.hot { color: var(--up); border-color: var(--up); }
 .w-none { text-align: center; padding: 24px 0; }
 
+/* 族群總覽 */
+.g-q { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin-bottom: 6px; }
+.g-kind { font-size: 15px; margin: 18px 0 4px; }
+.g-cat { font-size: 13px; font-weight: 600; margin: 8px 0 4px; }
+.g-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.g-chip { font-size: 13px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.g-chip.hit { border-color: var(--accent); background: var(--today); }
+
 /* 美股連動 */
 .us-status { margin-bottom: 12px; line-height: 1.7; }
 .us-warn { color: #fff; background: #b45309; padding: 2px 8px; border-radius: 4px; }

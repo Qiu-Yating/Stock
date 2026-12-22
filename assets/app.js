@@ -52,11 +52,12 @@
 
   // ---------------------------------------------------------------- 載入
   async function load() {
-    const [st, rd, usMap, us] = await Promise.all([
+    const [st, rd, usMap, us, chains] = await Promise.all([
       fetch("data/stocks.json", { cache: "no-cache" }).then(r => r.json()),
       fetch("data/revenue_dates.json", { cache: "no-cache" }).then(r => r.json()).catch(() => ({})),
       fetch("data/us_map.json", { cache: "no-cache" }).then(r => r.json()).catch(() => null),
       fetch("data/us.json", { cache: "no-cache" }).then(r => r.json()).catch(() => null),
+      fetch("data/chains.json", { cache: "no-cache" }).then(r => r.json()).catch(() => []),
     ]);
     state.stocks = st.stocks;
     state.revDates = rd;
@@ -66,6 +67,8 @@
 
     renderUS(usMap, us, ltd);
     renderWatch(usMap, us, st);
+    buildGroups(usMap, chains);
+    renderGroups();
     buildEvents();
     const inds = [...new Set(st.stocks.map(s => s.ind))].sort((a, b) => a.localeCompare(b, "zh-Hant"));
     $("#f-ind").insertAdjacentHTML("beforeend", inds.map(i => `<option>${esc(i)}</option>`).join(""));
@@ -164,6 +167,65 @@
       </div>`).join("") || (ix ? '<p class="muted w-none">今天沒有股票同時符合所有必要條件</p>' : ""))
       + (ix && unknown ? `<p class="muted">另有 ${unknown} 檔前兩項符合，但營收歷史不足，無法判斷是否創高。</p>` : "");
     $$("#w-list .w-item").forEach(el => el.onclick = () => openStock(el.dataset.c));
+  }
+
+  // ---------------------------------------------------------------- 族群總覽
+  // groupList：[{kind 題材／產業鏈／官方產業別, n 名稱, cats: [{n, tw}]}]；groupsOf：股票 → 所屬族群名稱
+  let groupList = [];
+  const groupsOf = new Map();
+  function buildGroups(map, chains) {
+    groupList = [
+      ...(map?.groups || []).map(g => ({ kind: "題材", n: g.n, cats: [{ n: "", tw: g.tw }] })),
+      ...chains.map(x => ({ kind: "產業鏈", n: x.n, cats: x.cats })),
+    ];
+    const inChain = new Set(chains.flatMap(x => x.cats.flatMap(k => k.tw)));
+    const rest = {};
+    for (const s of state.stocks) if (!inChain.has(s.c)) (rest[s.ind] ??= []).push(s.c);
+    for (const [n, tw] of Object.entries(rest)) groupList.push({ kind: "官方產業別", n, cats: [{ n: "", tw }] });
+    groupList.forEach((g, i) => {
+      g.i = i;
+      for (const k of g.cats) k.tw = k.tw.filter(c => state.byCode.has(c));
+      g.tw = [...new Set(g.cats.flatMap(k => k.tw))];
+      g.avg = avgPct(g.tw);
+      for (const k of g.cats) for (const c of k.tw) {
+        if (!groupsOf.has(c)) groupsOf.set(c, []);
+        groupsOf.get(c).push(k.n ? `${g.n}：${k.n}` : g.n);
+      }
+    });
+  }
+  function avgPct(codes) {
+    const v = codes.map(c => state.byCode.get(c)?.pct).filter(x => x != null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  }
+  function groupBody(g, hit) {
+    const chip = c => { const s = state.byCode.get(c); return `<span class="g-chip ${hit(s) ? "hit" : ""}" data-c="${c}">${esc(s.n)} <span class="${cls(s.pct)}">${pctText(s.pct)}</span></span>`; };
+    return g.cats.filter(k => k.tw.length).map(k => `${k.n ? `<div class="g-cat">${esc(k.n)} <span class="muted">${k.tw.length} 檔</span> <span class="${cls(avgPct(k.tw))}">${pctText(avgPct(k.tw))}</span></div>` : ""}
+      <div class="g-chips">${[...k.tw].sort((a, b) => (state.byCode.get(b).pct ?? -99) - (state.byCode.get(a).pct ?? -99)).map(chip).join("")}</div>`).join("");
+  }
+  function renderGroups() {
+    const q = $("#g-q").value.trim().toLowerCase();
+    const hit = s => !!q && (s.c.startsWith(q) || s.n.toLowerCase().includes(q));
+    const shown = groupList.map(g => {
+      if (!q || g.n.toLowerCase().includes(q)) return g;
+      const cats = g.cats.filter(k => k.n.toLowerCase().includes(q) || k.tw.some(c => hit(state.byCode.get(c))));
+      return cats.length ? { ...g, cats } : null;
+    }).filter(Boolean);
+    const all = new Set(groupList.flatMap(g => g.tw)).size;
+    $("#g-info").textContent = q ? `找到 ${shown.length} 個族群` : `共 ${groupList.length} 個族群，涵蓋 ${all}／${state.stocks.length} 檔股票`;
+    let html = "";
+    for (const kind of ["題材", "產業鏈", "官方產業別"]) {
+      const l = shown.filter(g => g.kind === kind).sort((a, b) => (b.avg ?? -99) - (a.avg ?? -99));
+      if (l.length) html += `<h3 class="g-kind">${kind} <span class="muted">${l.length} 個</span></h3>` + l.map(g =>
+        `<details class="us-group" data-i="${g.i}"><summary><span class="us-name">${esc(g.n)} <span class="muted">${g.tw.length} 檔</span></span>
+          <b class="us-avg ${cls(g.avg)}">${pctText(g.avg)}</b></summary><div class="g-body"></div></details>`).join("");
+    }
+    $("#g-list").innerHTML = html || '<p class="muted w-none">找不到符合的族群或股票</p>';
+    const byI = new Map(shown.map(g => [String(g.i), g]));
+    $$("#g-list details").forEach(d => {
+      const fill = () => { const b = $(".g-body", d); if (d.open && !b.innerHTML) b.innerHTML = groupBody(byI.get(d.dataset.i), hit); };
+      d.ontoggle = fill;                       // 展開時才產生內容
+      if (q && shown.length <= 12) { d.open = true; fill(); }
+    });
   }
 
   // ---------------------------------------------------------------- 美股連動分頁
@@ -605,7 +667,8 @@
         <span>累計年增 <b class="${cls(r.cumYoy)}">${sign(r.cumYoy)}${fmt(r.cumYoy)}%</b></span>` : "")
       + (r?.date ? `<span>公布日 <b>${mdLabel(r.date)}</b></span>` : "")
       + (s.ma ? `<span>MA20 <b>${fmt(s.ma[0])}</b>／MA60 <b>${fmt(s.ma[1])}</b>／MA120 <b>${fmt(s.ma[2])}</b> ${alBadge(s)}</span>` : "")
-      + (mcap(s) != null ? `<span>市值 <b>${fmt(mcap(s), 0)}</b> 億</span>` : "");
+      + (mcap(s) != null ? `<span>市值 <b>${fmt(mcap(s), 0)}</b> 億</span>` : "")
+      + (groupsOf.has(s.c) ? `<span class="d-groups">族群 ${groupsOf.get(s.c).map(g => `<b>${esc(g)}</b>`).join("、")}</span>` : "");
     $("#legend").textContent = "載入中…";
 
     ensureChart();
@@ -657,12 +720,16 @@
   function switchTab(t) {
     $$(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
     $("#tab-watch").hidden = t !== "watch";
+    $("#tab-group").hidden = t !== "group";
     $("#tab-us").hidden = t !== "us";
     $("#tab-list").hidden = t !== "list";
     $("#tab-screen").hidden = t !== "screen";
   }
 
   function bind() {
+    let gt;
+    $("#g-q").oninput = () => { clearTimeout(gt); gt = setTimeout(renderGroups, 200); };
+    $("#g-list").onclick = e => { const c = e.target.closest(".g-chip"); if (c) openStock(c.dataset.c); };
     $("#w-tv").value = String(store.get("wTv", 1));
     if (!$("#w-tv").value) $("#w-tv").value = "1";
     $("#w-tv").onchange = () => { store.set("wTv", +$("#w-tv").value); if (watchArgs) renderWatch(...watchArgs); };
