@@ -1,0 +1,10 @@
+name: 測試美股抓取
+on: { push: { branches: [test-us-fetch] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: US_RETRY_WAIT=20 python3 scripts/fetch_us.py; echo BEGIN; cat data/us.json; echo; echo END
