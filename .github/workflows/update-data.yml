@@ -30,6 +30,8 @@ jobs:
           python-version: "3.12"
       - name: 抓取資料
         run: python3 scripts/fetch_data.py
+      - name: 抓取台指期
+        run: python3 scripts/fetch_futures.py
       - name: 提交更新後的資料
         run: |
           git config user.name "github-actions[bot]"

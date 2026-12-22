@@ -34,6 +34,8 @@ jobs:
         env:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
         run: python3 scripts/fetch_us.py
+      - name: 抓取台指期
+        run: python3 scripts/fetch_futures.py
       - name: 提交更新後的資料
         run: |
           git config user.name "github-actions[bot]"
