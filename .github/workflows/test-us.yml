@@ -1,10 +1,20 @@
-name: 測試美股抓取
+name: 測試資料產生
 on: { push: { branches: [test-us-fetch] } }
 permissions: { contents: read }
 jobs:
   t:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/probe.py
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python3 scripts/backfill_revenue.py 60 && python3 scripts/fetch_data.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data
+          path: |
+            data/stocks.json
+            data/index.json
+            data/revenue_history.json
+            data/revenue_dates.json
