@@ -65,6 +65,7 @@
     $("#updated").textContent = `資料更新：${st.updated}｜行情日期：${ltd}｜共 ${st.stocks.length} 檔`;
 
     renderUS(usMap, us, ltd);
+    renderWatch(usMap, us, st);
     buildEvents();
     const inds = [...new Set(st.stocks.map(s => s.ind))].sort((a, b) => a.localeCompare(b, "zh-Hant"));
     $("#f-ind").insertAdjacentHTML("beforeend", inds.map(i => `<option>${esc(i)}</option>`).join(""));
@@ -106,14 +107,64 @@
   }
   const pctText = v => v == null ? "—" : sign(v) + fmt(v) + "%";
 
-  function renderUS(map, us, twDate) {
-    if (!map) { $("#us-status").innerHTML = `<b class="us-warn">無法載入族群對照表</b>`; return; }
+  // 美股資料日期、是否過期，以及依平均漲跌排序的族群
+  function usSummary(map, us) {
     const quotes = us?.quotes || {};
     const want = usExpected(map.holidays || []);
     const all = [...map.indices.flatMap(i => [i.s, i.alt?.s]), ...map.groups.flatMap(g => g.us.map(u => u.s))];
     const day = all.map(s => quotes[s]?.d).filter(Boolean).sort().pop(); // 手上最新的美股交易日
     const q = s => quotes[s]?.d === day ? quotes[s] : null;               // 只用同一天的資料，不混舊價
-    const stale = !day || day < want;
+    const groups = map.groups.map(g => {
+      const got = g.us.map(u => ({ ...u, q: q(u.s) }));
+      const ok = got.filter(u => u.q);
+      return { ...g, got, avg: ok.length ? ok.reduce((a, u) => a + u.q.pct, 0) / ok.length : null };
+    }).sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity));
+    return { want, day, stale: !day || day < want, q, groups };
+  }
+
+  // ---------------------------------------------------------------- 今日觀察
+  function renderWatch(map, us, st) {
+    const U = map ? usSummary(map, us) : { stale: true, groups: [] };
+    const ix = st.index && st.index.d === st.lastTradeDate && st.index.dv ? st.index : null; // 大盤要跟個股同一天才能比
+    const iso = d => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : null;
+    const tw = iso(st.lastTradeDate);
+    const usOk = !U.stale;
+    let s = `台股 <b>${tw ? mdLabel(tw) : "—"}</b> 收盤，美股 <b>${U.day ? mdLabel(U.day) : "—"}</b> 收盤`;
+    if (!ix) s += `<br><b class="us-warn">大盤資料未更新</b>　無法判斷強於大盤，名單暫時不顯示`;
+    if (!usOk) s += `<br><b class="us-warn">美股資料未更新</b>　美股連動先不計分`;
+    else if (tw && U.day < tw) s += `<br><span class="muted">${mdLabel(tw)} 的美股還沒收盤，美股加分用的是前一晚，隔天早上更新後排序會變。</span>`;
+    if (ix) s += `<br><span class="muted">大盤離均線：5 日 ${pctText(ix.dv[0])}、10 日 ${pctText(ix.dv[1])}、20 日 ${pctText(ix.dv[2])}</span>`;
+    $("#w-status").innerHTML = s;
+
+    const best = new Map(); // 股票 → 所屬族群中美股漲幅最大的一個
+    if (usOk) for (const g of U.groups) if (g.avg != null) for (const c of g.tw) if (!best.has(c)) best.set(c, g);
+    const a = state.stocks.filter(x => x.f?.a3 === 1);
+    const b = ix ? a.filter(x => x.f.dv && x.f.dv.every((v, i) => v > ix.dv[i])) : [];
+    const c = b.filter(x => x.rev?.hi === 1);
+    const unknown = b.filter(x => x.rev?.hi == null).length;
+    const steps = [["全部", state.stocks.length], ["站上三線", a.length], ["強於大盤", ix ? b.length : "—"], ["營收創高", ix ? c.length : "—"]];
+    $("#w-funnel").innerHTML = steps.map(([n, v]) => `<div><b>${v}</b><span>${n}</span></div>`).join("");
+
+    const list = c.map(x => {
+      const g = best.get(x.c), up = g && g.avg > 0;
+      return { x, g, up, score: (x.f.lu === 1) + !!up };
+    }).sort((p, r) => r.score - p.score || (r.g?.avg ?? -99) - (p.g?.avg ?? -99) || (r.x.pct ?? 0) - (p.x.pct ?? 0));
+    $("#w-list").innerHTML = (list.map(({ x, g, up }) => `<div class="w-item" data-c="${x.c}">
+        <div class="w-top"><span class="w-name">${esc(x.n)} <span class="muted">${x.c}</span></span>
+          <span class="w-price ${cls(x.pct)}">${fmt(x.p)}　${pctText(x.pct)}</span></div>
+        <div class="w-tags">${x.f.lu === 1 ? '<span class="w-tag hot">漲停</span>' : ""}${g
+          ? `<span class="w-tag ${up ? "hot" : ""}">${esc(g.n)} 美股 ${pctText(g.avg)}</span>` : `<span class="w-tag">${esc(x.ind)}</span>`}</div>
+        <div class="muted">離 5／10／20 日線 ${x.f.dv.map(pctText).join("／")}</div>
+        <div class="muted">${ymLabel(x.rev.ym)} 營收 ${fmt(x.rev.rev / 1e5)} 億，年增 ${x.rev.yoy == null ? "—" : fmt(x.rev.yoy, 1) + "%"}</div>
+      </div>`).join("") || (ix ? '<p class="muted w-none">今天沒有股票同時符合三個必要條件</p>' : ""))
+      + (ix && unknown ? `<p class="muted">另有 ${unknown} 檔前兩項符合，但營收歷史不足，無法判斷是否創高。</p>` : "");
+    $$("#w-list .w-item").forEach(el => el.onclick = () => openStock(el.dataset.c));
+  }
+
+  // ---------------------------------------------------------------- 美股連動分頁
+  function renderUS(map, us, twDate) {
+    if (!map) { $("#us-status").innerHTML = `<b class="us-warn">無法載入族群對照表</b>`; return; }
+    const { want, day, stale, q, groups } = usSummary(map, us);
     $("#us-status").innerHTML = (stale
       ? `<b class="us-warn">美股資料未更新</b>　${day ? `應為 ${mdLabel(want)} 收盤，以下仍是 <b>${mdLabel(day)}</b> 的舊資料` : "目前沒有任何美股資料"}`
       : `美股 <b>${mdLabel(day)}</b> 收盤`) + `<span class="muted">　抓取時間 ${esc(us?.updated || "—")}｜台股為 ${esc(twDate)} 收盤</span>`;
@@ -122,12 +173,6 @@
       return `<div class="us-card"><div class="muted">${esc(alt ? i.alt.n : i.n)}</div>
         <div class="us-big ${cls(v?.pct)}">${pctText(v?.pct)}</div><div class="muted">${v ? fmt(v.p) : "未取得"}</div></div>`;
     }).join("");
-    const groups = map.groups.map(g => {
-      const got = g.us.map(u => ({ ...u, q: q(u.s) }));
-      const ok = got.filter(u => u.q);
-      const avg = ok.length ? ok.reduce((a, u) => a + u.q.pct, 0) / ok.length : null;
-      return { ...g, got, avg };
-    }).sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity));
     const open = new Set(store.get("usOpen", []));
     $("#us-groups").innerHTML = groups.map((g, i) => `<details class="us-group" data-n="${esc(g.n)}" ${open.has(g.n) ? "open" : ""}>
       <summary><span class="us-name"><i>${String(i + 1).padStart(2, "0")}</i>${esc(g.n)}</span><b class="us-avg ${cls(g.avg)}">${pctText(g.avg)}</b>
@@ -606,6 +651,7 @@
   // ---------------------------------------------------------------- 事件
   function switchTab(t) {
     $$(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+    $("#tab-watch").hidden = t !== "watch";
     $("#tab-us").hidden = t !== "us";
     $("#tab-list").hidden = t !== "list";
     $("#tab-screen").hidden = t !== "screen";

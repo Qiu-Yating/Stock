@@ -21,14 +21,27 @@
   <section id="soon" class="soon"></section>
 
   <nav class="tabs">
-    <button class="tab active" data-tab="us">美股連動</button>
+    <button class="tab active" data-tab="watch">今日觀察</button>
+    <button class="tab" data-tab="us">美股連動</button>
     <button class="tab" data-tab="list">股票列表</button>
     <button class="tab" data-tab="screen">條件選股</button>
   </nav>
 
   <main>
+    <!-- 今日觀察 -->
+    <section id="tab-watch" class="panel">
+      <div id="w-status" class="us-status"></div>
+      <div id="w-funnel" class="w-funnel"></div>
+      <div id="w-list"></div>
+      <p class="note">
+        <b>必要條件</b>：①站上三線：收盤高於 5、10、20 日均線；②強於大盤：離三條均線的距離都大於加權指數；③營收創高：最新單月營收高於近 5 年所有月份（至少要有 12 個月可比）。<br>
+        <b>加分</b>：最近一日收盤漲停、所屬族群的美股上漲。加分只影響排序，不會排除股票；分數相同時依族群美股漲幅、個股漲跌幅排序。<br>
+        股價未還原權息，除權息後幾天的均線會失真。這是符合條件的觀察名單，不是買賣建議。
+      </p>
+    </section>
+
     <!-- 美股連動 -->
-    <section id="tab-us" class="panel">
+    <section id="tab-us" class="panel" hidden>
       <div id="us-status" class="us-status"></div>
       <div id="us-index" class="us-index"></div>
       <div id="us-groups"></div>
@@ -103,7 +116,7 @@
       </div>
       <p class="note">
         ✓ 符合　✗ 不符合　? 無法判定（資料不足時不算符合，也不會當成不符合而排除，除非該條件設為必要）。<br>
-        「月營收連續三個月創高」需要至少 4 個月的營收紀錄；官方開放資料只提供最新一期與上月營收，本站從 2026 年 11 月起逐月累積，資料足夠前會顯示「?」。<br>
+        「月營收連續三個月創高」需要至少 4 個月的營收紀錄；官方開放資料只提供最新一期與上月營收，本站已回補近 5 年月營收；上市櫃未滿 4 個月的公司會顯示「?」。<br>
         「漲停」以前一日收盤價 ×1.1 並依升降單位計算；EPS 為最新已公布季度的累計基本每股盈餘。
       </p>
     </section>
