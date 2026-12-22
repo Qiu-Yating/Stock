@@ -133,9 +133,10 @@
   const fxName = b => `${+b[0].slice(4, 6)}/${+b[0].slice(6)} ${b[1] === "N" ? "夜盤" : "日盤"}`;
   function fxLevels(bars) {
     const c = bars[bars.length - 1][6], lows = bars.slice(-FX.look).map(b => ({ p: b[5], b }));
-    // 由近到遠，相差 0.3% 以內的低點併成一個，以最靠近現價的為準
+    // 由近到遠，相差 0.3% 以內的低點併成一區，以最近一盤形成的低點為代表
     const pick = dir => lows.filter(v => (v.p - c) * dir > 0).sort((a, b) => (a.p - b.p) * dir)
-      .reduce((out, v) => { const l = out[out.length - 1]; if (l && Math.abs(v.p / l.p - 1) <= FX.merge) l.more.push(v); else out.push({ ...v, more: [] }); return out; }, []);
+      .reduce((out, v) => { const l = out[out.length - 1]; if (l && Math.abs(v.p / l[0].p - 1) <= FX.merge) l.push(v); else out.push([v]); return out; }, [])
+      .map(z => { const m = z.reduce((a, b) => lows.indexOf(b) > lows.indexOf(a) ? b : a); return { ...m, more: z.filter(v => v !== m) }; });
     return { c, down: pick(-1).slice(0, 3), up: pick(1).slice(0, 3) };
   }
   // 過去每個日盤：用開盤前已知的資料算主要觀察點，看當天有沒有跌到、收盤有沒有站回去
@@ -144,7 +145,7 @@
     for (let i = bars.length - 1; i > 20 && out.length < n; i--) {
       if (bars[i][1] !== "D") continue;
       const m = fxLevels(bars.slice(0, i)).down[0], [, , , o, , l, c] = bars[i];
-      if (m) out.push({ b: bars[i], p: m.p, hit: l <= m.p, gap: o < m.p, ok: c > m.p, low: l, close: c });
+      if (m) out.push({ b: bars[i], p: m.p, hit: o >= m.p && l <= m.p, gap: o < m.p, ok: c > m.p, low: l, close: c });
     }
     return out;
   }
@@ -152,7 +153,7 @@
     const box = $("#fx-box"), bars = fx?.bars || [];
     if (bars.length < 30) { box.innerHTML = `<p class="muted">台指期資料未取得</p>`; return; }
     const last = bars[bars.length - 1], L = fxLevels(bars), H = fxHistory(bars);
-    const hit = H.filter(h => h.hit), ok = hit.filter(h => h.ok);
+    const hit = H.filter(h => h.hit), ok = hit.filter(h => h.ok), gap = H.filter(h => h.gap).length;
     const n0 = v => fmt(v, 0);
     const row = (v, cl) => `<li><b class="${cl}">${n0(v.p)}</b><span>${fxName(v.b)}最低${v.more.length ? `，附近還有 ${v.more.map(m => n0(m.p)).join("、")}` : ""}</span><span class="muted">${v.p > L.c ? "+" : "−"}${n0(Math.abs(v.p - L.c))}</span></li>`;
     const m = L.down[0];
@@ -164,7 +165,8 @@
       <details><summary>上下關卡與過去紀錄</summary>
         <div class="fx-t">上方（跌破過的低點，反彈時可能是壓力）</div><ul>${[...L.up].reverse().map(v => row(v, "up")).join("") || '<li class="muted">近 20 日沒有</li>'}</ul>
         <div class="fx-t">下方（還沒跌破的低點，可能是支撐）</div><ul>${L.down.map(v => row(v, "down")).join("") || '<li class="muted">近 20 日沒有</li>'}</ul>
-        <div class="fx-t">過去 ${H.length} 個日盤：碰到 ${hit.length} 次，收盤站回 ${ok.length} 次${hit.length ? `（${Math.round(ok.length / hit.length * 100)}%）` : ""}</div>
+        <div class="fx-t">過去 ${H.length} 個日盤：開盤後跌到 ${hit.length} 次，其中收盤站回 ${ok.length} 次${hit.length ? `（${Math.round(ok.length / hit.length * 100)}%）` : ""}</div>
+        <p class="muted">另有 ${gap} 天開盤就低於觀察點，不列入。</p>
         <ul>${hit.slice(0, 8).map(h => `<li><b>${n0(h.p)}</b><span>${fxName(h.b)}　最低 ${n0(h.low)}、收 ${n0(h.close)}</span><span class="${h.ok ? "up" : "down"}">${h.ok ? "站回" : "沒站回"}</span></li>`).join("")}</ul>
         <p class="muted">這是「前低」觀察點，不是預測，也不代表碰到就會漲。每盤只有開高低收，看不出盤中彈了多少。換月時不同月份的價差沒有調整。</p>
       </details></div>`;
