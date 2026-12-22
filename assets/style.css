@@ -78,10 +78,12 @@ tbody tr:hover { background: var(--bg); }
 .us-group summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 2px; cursor: pointer; list-style: none; }
 .us-group summary::-webkit-details-marker { display: none; }
 .us-name { font-size: 16px; font-weight: 600; }
-.us-name::before { content: "▸"; display: inline-block; width: 16px; color: var(--muted); font-size: 13px; }
-.us-group[open] .us-name::before { content: "▾"; }
+.us-name i { display: inline-block; width: 28px; font-style: normal; font-weight: 400; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.us-name::after { content: " ▸"; color: var(--muted); font-size: 13px; }
+.us-group[open] .us-name::after { content: " ▾"; }
+.us-note { margin: 0 0 8px 28px; font-size: 12px; color: var(--muted); }
 .us-avg { font-size: 16px; font-variant-numeric: tabular-nums; }
-.us-src { grid-column: 1 / -1; padding-left: 16px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.us-src { grid-column: 1 / -1; padding-left: 28px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .us-group table { margin: 0 0 12px; }
 .us-group th { position: static; cursor: default; }
 

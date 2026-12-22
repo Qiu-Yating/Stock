@@ -128,10 +128,11 @@
       const avg = ok.length ? ok.reduce((a, u) => a + u.q.pct, 0) / ok.length : null;
       return { ...g, got, avg };
     }).sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity));
-    const open = new Set(store.get("usOpen", null) || groups.slice(0, 1).map(g => g.n));
-    $("#us-groups").innerHTML = groups.map(g => `<details class="us-group" data-n="${esc(g.n)}" ${open.has(g.n) ? "open" : ""}>
-      <summary><span class="us-name">${esc(g.n)}</span><b class="us-avg ${cls(g.avg)}">${pctText(g.avg)}</b>
+    const open = new Set(store.get("usOpen", []));
+    $("#us-groups").innerHTML = groups.map((g, i) => `<details class="us-group" data-n="${esc(g.n)}" ${open.has(g.n) ? "open" : ""}>
+      <summary><span class="us-name"><i>${String(i + 1).padStart(2, "0")}</i>${esc(g.n)}</span><b class="us-avg ${cls(g.avg)}">${pctText(g.avg)}</b>
         <span class="us-src">${g.got.map(u => `<span>${esc(u.n)} <span class="${cls(u.q?.pct)}">${u.q ? pctText(u.q.pct) : "未取得"}</span></span>`).join("")}</span></summary>
+      ${g.note ? `<p class="us-note">※ ${esc(g.note)}</p>` : ""}
       <table><thead><tr><th>台股</th><th class="r">收盤</th><th class="r">漲跌幅</th><th class="r">站上三線</th></tr></thead><tbody>${g.tw.map(c => {
         const s = state.byCode.get(c);
         if (!s) return "";
