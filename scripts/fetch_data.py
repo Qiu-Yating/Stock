@@ -430,6 +430,7 @@ def build_stocks(companies, revenue, rev_dates, rev_hist, eps, last_date):
                     "a3": int(all(c0 > sum(cl[-n:]) / n for n in (5, 10, 20))),               # 站上 5/10/20 日均線
                     "h20": int(c0 > max(cl[-20:-1])),                                          # 收盤創近 20 日新高
                     "dv": ma_dist(cl),                                                         # 離 5/10/20 日均線的距離（%）
+                    "tv": round(sum(r[4] * r[5] for r in rows[-20:]) / 20 / 1e5, 2),            # 近 20 日平均成交金額（億元，收盤價×張數估算）
                 }
         r = revenue.get(c)
         if r:

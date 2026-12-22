@@ -69,7 +69,7 @@ tbody tr:hover { background: var(--bg); }
 .pager button:disabled { opacity: .4; cursor: default; }
 
 /* 今日觀察 */
-.w-funnel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.w-funnel { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 6px; border: 1px solid var(--line); border-radius: 8px; }
 .w-funnel div { padding: 8px 4px; text-align: center; }
 .w-funnel div + div { border-left: 1px solid var(--line); }
 .w-funnel div:last-child b { color: var(--accent); }

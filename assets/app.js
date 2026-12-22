@@ -123,7 +123,10 @@
   }
 
   // ---------------------------------------------------------------- 今日觀察
+  let watchArgs = null;
   function renderWatch(map, us, st) {
+    watchArgs = [map, us, st];
+    const minTv = +$("#w-tv").value;
     const U = map ? usSummary(map, us) : { stale: true, groups: [] };
     const ix = st.index && st.index.d === st.lastTradeDate && st.index.dv ? st.index : null; // 大盤要跟個股同一天才能比
     const iso = d => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : null;
@@ -140,9 +143,10 @@
     if (usOk) for (const g of U.groups) if (g.avg != null) for (const c of g.tw) if (!best.has(c)) best.set(c, g);
     const a = state.stocks.filter(x => x.f?.a3 === 1);
     const b = ix ? a.filter(x => x.f.dv && x.f.dv.every((v, i) => v > ix.dv[i])) : [];
-    const c = b.filter(x => x.rev?.hi === 1);
+    const h = b.filter(x => x.rev?.hi === 1);
+    const c = h.filter(x => (x.f.tv ?? 0) >= minTv);
     const unknown = b.filter(x => x.rev?.hi == null).length;
-    const steps = [["全部", state.stocks.length], ["站上三線", a.length], ["強於大盤", ix ? b.length : "—"], ["營收創高", ix ? c.length : "—"]];
+    const steps = [["全部", state.stocks.length], ["站上三線", a.length], ["強於大盤", ix ? b.length : "—"], ["營收創高", ix ? h.length : "—"], ["成交夠大", ix ? c.length : "—"]];
     $("#w-funnel").innerHTML = steps.map(([n, v]) => `<div><b>${v}</b><span>${n}</span></div>`).join("");
 
     const list = c.map(x => {
@@ -155,8 +159,9 @@
         <div class="w-tags">${x.f.lu === 1 ? '<span class="w-tag hot">漲停</span>' : ""}${g
           ? `<span class="w-tag ${up ? "hot" : ""}">${esc(g.n)} 美股 ${pctText(g.avg)}</span>` : `<span class="w-tag">${esc(x.ind)}</span>`}</div>
         <div class="muted">離 5／10／20 日線 ${x.f.dv.map(pctText).join("／")}</div>
+        <div class="muted">日均成交 ${fmt(x.f.tv, x.f.tv < 10 ? 1 : 0)} 億</div>
         <div class="muted">${ymLabel(x.rev.ym)} 營收 ${fmt(x.rev.rev / 1e5)} 億，年增 ${x.rev.yoy == null ? "—" : fmt(x.rev.yoy, 1) + "%"}</div>
-      </div>`).join("") || (ix ? '<p class="muted w-none">今天沒有股票同時符合三個必要條件</p>' : ""))
+      </div>`).join("") || (ix ? '<p class="muted w-none">今天沒有股票同時符合所有必要條件</p>' : ""))
       + (ix && unknown ? `<p class="muted">另有 ${unknown} 檔前兩項符合，但營收歷史不足，無法判斷是否創高。</p>` : "");
     $$("#w-list .w-item").forEach(el => el.onclick = () => openStock(el.dataset.c));
   }
@@ -658,6 +663,9 @@
   }
 
   function bind() {
+    $("#w-tv").value = String(store.get("wTv", 1));
+    if (!$("#w-tv").value) $("#w-tv").value = "1";
+    $("#w-tv").onchange = () => { store.set("wTv", +$("#w-tv").value); if (watchArgs) renderWatch(...watchArgs); };
     $$(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
     const search = $("#search");
     search.addEventListener("input", () => { state.page = 0; renderTable(); renderSuggest(); });
