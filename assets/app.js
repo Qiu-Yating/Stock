@@ -52,9 +52,11 @@
 
   // ---------------------------------------------------------------- 載入
   async function load() {
-    const [st, rd] = await Promise.all([
+    const [st, rd, usMap, us] = await Promise.all([
       fetch("data/stocks.json", { cache: "no-cache" }).then(r => r.json()),
       fetch("data/revenue_dates.json", { cache: "no-cache" }).then(r => r.json()).catch(() => ({})),
+      fetch("data/us_map.json", { cache: "no-cache" }).then(r => r.json()).catch(() => null),
+      fetch("data/us.json", { cache: "no-cache" }).then(r => r.json()).catch(() => null),
     ]);
     state.stocks = st.stocks;
     state.revDates = rd;
@@ -62,6 +64,7 @@
     const ltd = st.lastTradeDate ? `${st.lastTradeDate.slice(0, 4)}-${st.lastTradeDate.slice(4, 6)}-${st.lastTradeDate.slice(6)}` : "—";
     $("#updated").textContent = `資料更新：${st.updated}｜行情日期：${ltd}｜共 ${st.stocks.length} 檔`;
 
+    renderUS(usMap, us, ltd);
     buildEvents();
     const inds = [...new Set(st.stocks.map(s => s.ind))].sort((a, b) => a.localeCompare(b, "zh-Hant"));
     $("#f-ind").insertAdjacentHTML("beforeend", inds.map(i => `<option>${esc(i)}</option>`).join(""));
@@ -88,6 +91,56 @@
       if (!state.eventsByDate.has(e.date)) state.eventsByDate.set(e.date, []);
       state.eventsByDate.get(e.date).push(e);
     }
+  }
+
+  // ---------------------------------------------------------------- 美股連動
+  // 現在這個時間點，最近一個「已收盤」的美股交易日（紐約時間）
+  function usExpected(holidays, now = new Date()) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(now).map(x => [x.type, x.value]));
+    const d = new Date(`${p.year}-${p.month}-${p.day}T00:00:00Z`);
+    if (+p.hour * 60 + +p.minute < 16 * 60 + 10) d.setUTCDate(d.getUTCDate() - 1);
+    const iso = () => d.toISOString().slice(0, 10);
+    while (d.getUTCDay() % 6 === 0 || holidays.includes(iso())) d.setUTCDate(d.getUTCDate() - 1);
+    return iso();
+  }
+  const pctText = v => v == null ? "—" : sign(v) + fmt(v) + "%";
+
+  function renderUS(map, us, twDate) {
+    if (!map) { $("#us-status").innerHTML = `<b class="us-warn">無法載入族群對照表</b>`; return; }
+    const quotes = us?.quotes || {};
+    const want = usExpected(map.holidays || []);
+    const all = [...map.indices.flatMap(i => [i.s, i.alt?.s]), ...map.groups.flatMap(g => g.us.map(u => u.s))];
+    const day = all.map(s => quotes[s]?.d).filter(Boolean).sort().pop(); // 手上最新的美股交易日
+    const q = s => quotes[s]?.d === day ? quotes[s] : null;               // 只用同一天的資料，不混舊價
+    const stale = !day || day < want;
+    $("#us-status").innerHTML = (stale
+      ? `<b class="us-warn">美股資料未更新</b>　${day ? `應為 ${mdLabel(want)} 收盤，以下仍是 <b>${mdLabel(day)}</b> 的舊資料` : "目前沒有任何美股資料"}`
+      : `美股 <b>${mdLabel(day)}</b> 收盤`) + `<span class="muted">　抓取時間 ${esc(us?.updated || "—")}｜台股為 ${esc(twDate)} 收盤</span>`;
+    $("#us-index").innerHTML = map.indices.map(i => {
+      const alt = !q(i.s) && i.alt && q(i.alt.s), v = alt || q(i.s);
+      return `<div class="us-card"><div class="muted">${esc(alt ? i.alt.n : i.n)}</div>
+        <div class="us-big ${cls(v?.pct)}">${pctText(v?.pct)}</div><div class="muted">${v ? fmt(v.p) : "未取得"}</div></div>`;
+    }).join("");
+    const groups = map.groups.map(g => {
+      const got = g.us.map(u => ({ ...u, q: q(u.s) }));
+      const ok = got.filter(u => u.q);
+      const avg = ok.length ? ok.reduce((a, u) => a + u.q.pct, 0) / ok.length : null;
+      return { ...g, got, avg };
+    }).sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity));
+    const open = new Set(store.get("usOpen", null) || groups.slice(0, 1).map(g => g.n));
+    $("#us-groups").innerHTML = groups.map(g => `<details class="us-group" data-n="${esc(g.n)}" ${open.has(g.n) ? "open" : ""}>
+      <summary><span class="us-name">${esc(g.n)}</span><b class="us-avg ${cls(g.avg)}">${pctText(g.avg)}</b>
+        <span class="us-src">${g.got.map(u => `<span>${esc(u.n)} <span class="${cls(u.q?.pct)}">${u.q ? pctText(u.q.pct) : "未取得"}</span></span>`).join("")}</span></summary>
+      <table><thead><tr><th>台股</th><th class="r">收盤</th><th class="r">漲跌幅</th><th class="r">站上三線</th></tr></thead><tbody>${g.tw.map(c => {
+        const s = state.byCode.get(c);
+        if (!s) return "";
+        return `<tr data-c="${c}"><td>${esc(s.n)} <span class="muted">${c}</span></td><td class="r ${cls(s.chg)}">${fmt(s.p)}</td>
+          <td class="r ${cls(s.pct)}">${pctText(s.pct)}</td><td class="r">${s.f ? (s.f.a3 ? '<span class="ok">✓</span>' : '<span class="no">✗</span>') : "?"}</td></tr>`;
+      }).join("")}</tbody></table></details>`).join("");
+    $$("#us-groups tr[data-c]").forEach(tr => tr.onclick = () => openStock(tr.dataset.c));
+    $$("#us-groups details").forEach(d => d.ontoggle = () =>
+      store.set("usOpen", $$("#us-groups details[open]").map(x => x.dataset.n)));
   }
 
   // ---------------------------------------------------------------- 近期公布
@@ -530,6 +583,7 @@
   // ---------------------------------------------------------------- 事件
   function switchTab(t) {
     $$(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+    $("#tab-us").hidden = t !== "us";
     $("#tab-list").hidden = t !== "list";
     $("#tab-screen").hidden = t !== "screen";
   }

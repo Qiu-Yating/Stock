@@ -1,0 +1,48 @@
+name: 更新美股收盤並部署網頁
+
+# 主要由外部定時器在台灣時間早上 6 點呼叫 workflow_dispatch；
+# 下面的 schedule 只是備援，GitHub 排程常延遲數小時。
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 21 * * 1-5"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# 與台股更新共用同一組，避免兩邊同時提交
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 抓取美股收盤
+        env:
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+        run: python3 scripts/fetch_us.py
+      - name: 提交更新後的資料
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "更新美股 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - uses: actions/deploy-pages@v4

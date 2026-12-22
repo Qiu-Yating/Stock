@@ -21,13 +21,25 @@
   <section id="soon" class="soon"></section>
 
   <nav class="tabs">
-    <button class="tab active" data-tab="list">股票列表</button>
+    <button class="tab active" data-tab="us">美股連動</button>
+    <button class="tab" data-tab="list">股票列表</button>
     <button class="tab" data-tab="screen">條件選股</button>
   </nav>
 
   <main>
+    <!-- 美股連動 -->
+    <section id="tab-us" class="panel">
+      <div id="us-status" class="us-status"></div>
+      <div id="us-index" class="us-index"></div>
+      <div id="us-groups"></div>
+      <p class="note">
+        族群漲跌＝該族群美股漲跌幅的簡單平均，只計入最新交易日的資料。台股名單為人工整理的觀察名單，美股上漲不代表對應台股會跟漲，不是買賣建議。<br>
+        「站上三線」指收盤價高於 5、10、20 日均線。
+      </p>
+    </section>
+
     <!-- 股票列表 -->
-    <section id="tab-list" class="panel">
+    <section id="tab-list" class="panel" hidden>
       <div class="filters">
         <select id="f-market"><option value="">全部市場</option><option>上市</option><option>上櫃</option></select>
         <select id="f-ind"><option value="">全部產業</option></select>
