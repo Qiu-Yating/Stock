@@ -231,12 +231,17 @@
   // ---------------------------------------------------------------- 價位結構（常見接手區／突破觀察／近端擴展）
   // 台股升降單位
   const tickOf = p => p < 10 ? 0.01 : p < 50 ? 0.05 : p < 100 ? 0.1 : p < 500 ? 0.5 : p < 1000 ? 1 : 5;
-  const roundTick = p => { const t = tickOf(p); return +(Math.round(p / t) * t).toFixed(2); };
+  const roundTick = p => { const t = tickOf(p); return +(Math.round(+(p / t).toFixed(6)) * t).toFixed(2); };
   const limitUpOf = prev => { const lim = prev * 1.1, t = tickOf(lim); return +(Math.floor(lim / t + 1e-9) * t).toFixed(2); };
-  const LV = { minBars: 20, nearPct: 10, midPct: 20 };
+  // 多因子價位：參數以 2026/12/22 的 2TON 畫面（鴻海、聯發科、聯亞、南亞科）校準
+  const LV = {
+    minBars: 20, atrN: 20, look: 120,           // 缺口、爆量 K、波段高低點往回看的交易日數
+    tolK: 0.6, tolMin: 1, tolMax: 3,            // 波動容差（%）＝ 0.6 × ATR%，夾在 1～3%；價格帶寬度為其一半
+    supScore: 4, upScore: 2, minUpDist: 0.8,    // 接手區／上方結構的最低因子分數；突破觀察至少離現價 0.8%
+    brkPct: 10, maxPct: 20,
+  };
 
-  // 平均真實波幅（ATR）
-  function atr(rows, n = 20) {
+  function atr(rows, n = LV.atrN) {
     const k = rows.length; if (k < 2) return 0;
     let sum = 0, cnt = 0;
     for (let i = Math.max(1, k - n); i < k; i++) {
@@ -246,67 +251,82 @@
     return sum / cnt;
   }
 
-  // ZigZag：價格自前一個高（低）點反向超過門檻才算一次「有效轉折」
-  function zigzag(rows, th) {
-    const piv = [];
-    let dir = 0, ext = null, extI = 0, hi = rows[0][2], hiI = 0, lo = rows[0][3], loI = 0;
-    for (let i = 1; i < rows.length; i++) {
-      const h = rows[i][2], l = rows[i][3];
-      if (dir === 0) {
-        if (h > hi) { hi = h; hiI = i; }
-        if (l < lo) { lo = l; loI = i; }
-        if (hi >= lo * (1 + th) && hiI > loI) { piv.push({ i: loI, p: lo, type: "L" }); dir = 1; ext = hi; extI = hiI; }
-        else if (hi >= lo * (1 + th) && loI > hiI) { piv.push({ i: hiI, p: hi, type: "H" }); dir = -1; ext = lo; extI = loI; }
-      } else if (dir === 1) {
-        if (h > ext) { ext = h; extI = i; }
-        else if (l <= ext * (1 - th)) { piv.push({ i: extI, p: ext, type: "H" }); dir = -1; ext = l; extI = i; }
-      } else {
-        if (l < ext) { ext = l; extI = i; }
-        else if (h >= ext * (1 + th)) { piv.push({ i: extI, p: ext, type: "L" }); dir = 1; ext = h; extI = i; }
+  // 蒐集所有候選價位：{p 價位, f 因子, w 分數}
+  function levelFactors(rows) {
+    const n = rows.length, out = [];
+    const add = (p, f, w = 2) => { if (p > 0) out.push({ p: roundTick(p), f, w }); };
+    for (const m of [5, 10, 13, 20, 60]) if (n >= m) add(rows.slice(-m).reduce((s, r) => s + r[4], 0) / m, `MA${m}`, 1.5);
+    const from = Math.max(1, n - LV.look);
+    for (let i = from; i < n; i++) {
+      const [, , h, l, c, v] = rows[i], ph = rows[i - 1][2], pl = rows[i - 1][3];
+      if (l > ph * 1.003) { add(ph, "缺口下緣"); add(l, "缺口上緣"); }
+      if (h < pl * 0.997) { add(h, "缺口下緣"); add(pl, "缺口上緣"); }
+      if (i >= 20) {
+        const av = rows.slice(i - 20, i).reduce((s, r) => s + r[5], 0) / 20;
+        if (av && v > 2 * av) { add(l, "爆量 K 低點", 1.5); add(c, "爆量 K 收盤", 1.5); add(h, "爆量 K 高點", 1.5); }
+      }
+      if (i >= from + 2 && i < n - 2) {
+        const w = rows.slice(i - 2, i + 3);
+        if (l === Math.min(...w.map(r => r[3]))) add(l, "波段低點");
+        if (h === Math.max(...w.map(r => r[2]))) add(h, "波段高點");
       }
     }
-    return piv; // 只回傳已確認的轉折（最後一段尚未反轉的極值不算）
+    const w = rows.slice(-60), cl = w.map(r => r[4]);
+    add(Math.min(...cl), "近 60 日低點"); add(Math.max(...cl), "近 60 日高點");
+    // 成交量密集區：近 60 日股價切成 24 格，每日成交量平均分到當日高低區間
+    const lo = Math.min(...w.map(r => r[3])), step = (Math.max(...w.map(r => r[2])) - lo) / 24;
+    if (step > 0) {
+      const bin = Array(24).fill(0), at = p => Math.min(23, Math.floor((p - lo) / step));
+      for (const r of w) { const a = at(r[3]), z = at(r[2]); for (let q = a; q <= z; q++) bin[q] += r[5] / (z - a + 1); }
+      const q = bin.indexOf(Math.max(...bin));
+      add(lo + q * step, "成交量密集區下緣"); add(lo + (q + 1) * step, "成交量密集區上緣");
+    }
+    return out;
   }
 
-  // 落在同一波動容差內的相鄰轉折合併成一個價格帶
-  function clusterBands(pivots, tolPct) {
-    const ps = [...pivots].sort((a, b) => a.p - b.p);
+  // 由近到遠把候選價位併成價格帶；同一種因子只計一次分，分數不足就換下一個價位當起點
+  function levelBands(cands, close, dir, tol, minScore, minDist) {
+    const pct = p => (p - close) / close * 100;
+    let ps = cands.filter(v => (v.p - close) * dir > 0 && Math.abs(pct(v.p)) >= minDist && Math.abs(pct(v.p)) <= LV.maxPct)
+      .sort((a, b) => (a.p - b.p) * dir);
     const bands = [];
-    for (const v of ps) {
-      const b = bands[bands.length - 1];
-      if (b && (v.p - b.lo) / b.lo <= tolPct) { b.hi = v.p; b.n++; b.last = Math.max(b.last, v.i); }
-      else bands.push({ lo: v.p, hi: v.p, n: 1, last: v.i });
+    while (ps.length) {
+      const e = ps[0].p, g = ps.filter(v => Math.abs(v.p / e - 1) * 100 <= tol / 2 + 1e-9);
+      const fs = new Map(g.map(v => [v.f, v.w]));
+      if ([...fs.values()].reduce((a, b) => a + b, 0) >= minScore) {
+        const far = g[g.length - 1].p;
+        bands.push({ p: e, lo: Math.min(e, far), hi: Math.max(e, far), d: pct(e), f: [...fs.keys()] });
+        ps = ps.filter(v => (v.p - far) * dir > 0 && Math.abs(v.p / far - 1) * 100 > tol / 2);
+      } else ps = ps.filter(v => (v.p - e) * dir > 0);
     }
-    return bands.map(b => ({ ...b, lo: roundTick(b.lo), hi: roundTick(b.hi) }));
+    return bands;
   }
 
   function computeLevels(rows) {
     if (rows.length < LV.minBars) return { status: "資料不足", note: `收盤 K 線不足 ${LV.minBars} 根，不做結構選點。` };
     const close = rows[rows.length - 1][4];
-    const a = atr(rows);
-    const th = Math.max(0.04, 2.5 * a / close);          // 有效轉折門檻：至少 4% 或 2.5 倍 ATR
-    const tol = Math.max(0.01, 0.5 * a / close);         // 合併容差：1% 或 0.5 倍 ATR
-    const bands = clusterBands(zigzag(rows, th), tol);
-    const dist = b => (b.mid - close) / close * 100;
-    bands.forEach(b => { b.mid = (b.lo + b.hi) / 2; b.d = dist(b); });
-    const below = bands.filter(b => b.hi < close).sort((x, y) => y.hi - x.hi);   // 由近到遠
-    const above = bands.filter(b => b.lo > close).sort((x, y) => x.lo - y.lo);
+    const tol = Math.max(LV.tolMin, Math.min(LV.tolMax, LV.tolK * atr(rows) / close * 100));
+    const cands = levelFactors(rows);
+    const zone = b => Math.abs(b.d) <= LV.brkPct ? "近端" : "中期";
 
-    // 常見接手區：現價下方 0～20% 內最近的兩個獨立價格帶
-    const sup = below.filter(b => -b.d <= LV.midPct).slice(0, 2)
-      .map((b, k) => ({ ...b, name: k ? "第二常見接手區" : "第一常見接手區", zone: -b.d <= LV.nearPct ? "近端" : "中期" }));
-    const longSup = below.find(b => -b.d > LV.midPct);
-
-    // 突破觀察：現價上方最近的結構；近端擴展：其上方的下一、二道獨立結構
-    let brk = null, ext = [], lu = null;
-    if (above.length) {
-      brk = { ...above[0], name: "突破觀察", zone: above[0].d <= LV.nearPct ? "近端" : "中期" };
-      ext = above.slice(1, 3).map((b, k) => ({ ...b, name: k ? "第二近端擴展" : "第一近端擴展",
-        zone: b.d <= LV.nearPct ? "近端" : "中期擴展" }));
-    } else {
-      lu = limitUpOf(close); // 創新高、上方沒有歷史結構
+    // 常見接手區：先取多因子重疊的強結構，不足兩個再用單一因子補
+    let sup = levelBands(cands, close, -1, tol, LV.supScore, 0).slice(0, 2);
+    if (sup.length < 2) {
+      const weak = levelBands(cands, close, -1, tol, 2, 0).filter(b => sup.every(q => Math.abs(b.p / q.p - 1) * 100 > tol));
+      sup = [...sup, ...weak].slice(0, 2).sort((a, b) => b.p - a.p);
     }
-    return { status: "ok", close, th, tol, sup, longSup, brk, ext, lu };
+    sup = sup.map((b, k) => ({ ...b, name: k ? "第二常見接手區" : "第一常見接手區", zone: zone(b) }));
+
+    // 突破觀察：現價上方 10% 內最近的結構；近端擴展：再往上、間距大於容差的下一道
+    const up = levelBands(cands, close, 1, tol, LV.upScore, LV.minUpDist);
+    let brk = null, ext = [];
+    if (up.length && up[0].d <= LV.brkPct) {
+      brk = { ...up[0], name: "突破觀察", zone: "近端" };
+      const x = up.slice(1).find(b => (b.p / brk.p - 1) * 100 > tol);
+      if (x) ext = [{ ...x, name: "近端擴展", zone: zone(x) }];
+    }
+    const lu = cands.some(v => v.p > close) ? null : limitUpOf(close); // 創新高、上方沒有歷史結構
+    return { status: "ok", close, tol, sup, brk, ext, lu };
   }
 
   const LV_GROUPS = [
@@ -316,13 +336,13 @@
   ];
   const lvState = { on: store.get("lvOn", { support: true, breakout: true, pressure: true }), lines: [] };
 
-  function bandText(b) { return b.lo === b.hi ? fmt(b.lo) : `${fmt(b.lo)}～${fmt(b.hi)}`; }
   function lvItem(b, color) {
     return `<li><span class="lv-dot" style="background:${color}"></span>
       <span class="lv-name">${b.name}<span class="lv-zone">${b.zone}</span></span>
-      <span class="lv-price">${bandText(b)}</span>
+      <span class="lv-price">${fmt(b.p)}</span>
       <span class="lv-dist ${cls(b.d)}">${sign(b.d)}${fmt(b.d, 1)}%</span>
-      <span class="muted lv-n">轉折 ${b.n} 次</span></li>`;
+      <span class="muted lv-n">${b.lo === b.hi ? "" : `價格帶 ${fmt(b.lo)}～${fmt(b.hi)}`}</span>
+      <span class="muted lv-f">${b.f.join("／")}</span></li>`;
   }
 
   function renderLevels() {
@@ -332,13 +352,15 @@
     if (L.status !== "ok") { box.innerHTML = `<div class="muted">價位結構：${L.status}。${L.note || ""}</div>`; drawLevelLines(); return; }
     const empty = msg => `<li class="muted">${msg}</li>`;
     const body = {
-      support: (L.sup.length ? L.sup.map(b => lvItem(b, LV_GROUPS[0].color)).join("") : empty("尚未形成（現價下方 20% 內沒有有效轉折結構）"))
-        + (L.longSup ? `<li class="muted lv-long">長期結構參考：${bandText(L.longSup)}（${fmt(L.longSup.d, 1)}%，距現價超過 20%，不列入第一／第二常見接手區）</li>` : ""),
+      support: L.sup.length ? L.sup.map(b => lvItem(b, LV_GROUPS[0].color)).join("")
+          + (L.sup.length === 1 ? empty("現價下方 20% 內沒有第二個獨立接手區") : "")
+        : empty("尚未形成（現價下方 20% 內沒有有效結構）"),
       breakout: L.brk ? lvItem(L.brk, LV_GROUPS[1].color)
-        : `<li><span class="lv-dot" style="background:${LV_GROUPS[1].color}"></span><span class="lv-name">明日漲停參考價<span class="lv-zone">非結構價位</span></span>
-           <span class="lv-price">${fmt(L.lu)}</span><span class="lv-dist up">+${fmt((L.lu - L.close) / L.close * 100, 1)}%</span><span class="muted lv-n">創新高，上方無歷史結構</span></li>`,
+        : L.lu ? `<li><span class="lv-dot" style="background:${LV_GROUPS[1].color}"></span><span class="lv-name">明日漲停參考價<span class="lv-zone">非結構價位</span></span>
+           <span class="lv-price">${fmt(L.lu)}</span><span class="lv-dist up">+${fmt((L.lu - L.close) / L.close * 100, 1)}%</span><span class="muted lv-n">創新高，上方無歷史結構</span></li>`
+        : empty("尚未形成（現價上方 10% 內沒有有效結構）"),
       pressure: L.ext.length ? L.ext.map(b => lvItem(b, LV_GROUPS[2].color)).join("")
-        : empty(L.brk ? "尚未形成（突破觀察價上方沒有下一道獨立結構）" : "上方無歷史結構，以漲停參考價為準"),
+        : empty(L.brk ? "尚未形成（突破觀察價上方 20% 內沒有下一道獨立結構）" : L.lu ? "上方無歷史結構，以漲停參考價為準" : "突破觀察未形成，近端擴展留白"),
     };
     box.innerHTML = `<div class="lv-pills">${LV_GROUPS.map(g =>
       `<button class="lv-pill ${lvState.on[g.key] ? "on" : ""}" data-k="${g.key}" style="--c:${g.color}">${g.icon} ${g.pill}</button>`).join("")}
@@ -359,10 +381,10 @@
     if (!L || L.status !== "ok") return;
     const add = (price, color, title, style = 2) => lvState.lines.push(candle.createPriceLine({
       price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title }));
-    const band = (b, color, title) => { add(b.hi, color, title); if (b.lo !== b.hi) add(b.lo, color, ""); };
+    const band = (b, color, title) => add(b.p, color, title);
     if (lvState.on.support) L.sup.forEach((b, k) => band(b, LV_GROUPS[0].color, `接手${k + 1}`));
-    if (lvState.on.breakout) L.brk ? band(L.brk, LV_GROUPS[1].color, "突破") : add(L.lu, LV_GROUPS[1].color, "漲停參考", 1);
-    if (lvState.on.pressure) L.ext.forEach((b, k) => band(b, LV_GROUPS[2].color, `擴展${k + 1}`));
+    if (lvState.on.breakout) L.brk ? band(L.brk, LV_GROUPS[1].color, "突破") : L.lu && add(L.lu, LV_GROUPS[1].color, "漲停參考", 1);
+    if (lvState.on.pressure) L.ext.forEach(b => band(b, LV_GROUPS[2].color, "擴展"));
   }
 
   // ---------------------------------------------------------------- 條件選股

@@ -111,6 +111,7 @@ tbody tr:hover { background: var(--bg); }
 .lv-price { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .lv-dist { grid-column: 2; font-size: 12px; }
 .lv-n { grid-column: 3; font-size: 11px; text-align: right; }
+.lv-f { grid-column: 2 / -1; font-size: 11px; }
 @media (max-width: 860px) { .lv-cols { grid-template-columns: 1fr; } }
 
 /* 條件選股 */
